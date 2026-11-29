@@ -43,7 +43,9 @@ darle Run: se crea de nuevo con los datos de prueba.
 - El archivo `.env` apunta a PostgreSQL local y activa `APP_PREPARAR_BD_LOCAL`, que crea la
   base y carga los datos de prueba al arrancar.
 - Render construye con el `Dockerfile`, que solo copia `pom.xml` y `src`: el `.env` no entra
-  en la imagen, así que en Render se usan la base de Render y los valores de
-  `application.properties`. Allí `RESEND_API_KEY` se define en **Environment**.
-- Para usar la base de Render desde tu PC, borra o renombra el `.env`. Desde la red de la
-  universidad no funciona, porque el puerto 5432 está bloqueado.
+  en la imagen. Define `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` y
+  `SPRING_DATASOURCE_PASSWORD` en **Environment** con los datos de la base de Render.
+  Allí también se define `RESEND_API_KEY`.
+- Para usar la base de Render desde tu PC, configura esas variables en tu entorno local.
+  Si existe el `.env`, sus valores locales tienen prioridad. Desde la red de la universidad
+  puede no funcionar porque el puerto 5432 está bloqueado.
