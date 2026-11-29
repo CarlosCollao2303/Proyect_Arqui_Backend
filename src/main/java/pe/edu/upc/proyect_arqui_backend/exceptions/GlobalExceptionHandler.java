@@ -73,6 +73,23 @@ public class GlobalExceptionHandler {
 
     // El correo depende de un servicio externo (Resend): si falla se responde
     // 502 para distinguirlo de un error en los datos que envio el cliente.
+    // El modelo de IA no respondio (API key sin configurar, servicio caido, etc.)
+    @ExceptionHandler(IaException.class)
+    public ResponseEntity<ErrorResponse> handleIa(
+            IaException ex,
+            HttpServletRequest request) {
+
+        ErrorResponse error = new ErrorResponse(
+                HttpStatus.BAD_GATEWAY.value(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_GATEWAY)
+                .body(error);
+    }
+
     @ExceptionHandler(CorreoException.class)
     public ResponseEntity<ErrorResponse> handleCorreo(
             CorreoException ex,
