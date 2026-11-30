@@ -15,6 +15,7 @@ public interface IUsuariosService {
     public boolean existsByRol(int idRol);
     public boolean existsByCorreo(String correo);
     public boolean existsByCorreoEnOtroUsuario(String correo, int idUsuario);
+    public boolean existsByDni(String dni);
     public List<Usuarios> listByRol(String nombreRol);
     public List<Usuarios> listPacientesDelMedico(String correoMedico);
     public List<Usuarios> buscarPorNombreODni(String texto, String rol);

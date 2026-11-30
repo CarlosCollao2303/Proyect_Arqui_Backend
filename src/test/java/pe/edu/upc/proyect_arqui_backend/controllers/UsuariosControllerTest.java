@@ -180,4 +180,96 @@ class UsuariosControllerTest {
 
         verify(uS).insert(any());
     }
+
+    @Test
+    void registrar_sinToken_aunqueMandeRolAdmin_creaUnPaciente_201() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        // Alguien intenta registrarse como ADMIN (idRol 1) desde el formulario publico
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idRol": 1, "nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idRol").value(3));
+
+        verify(rS, never()).listId(1);
+    }
+
+    @Test
+    void registrar_conTokenDePaciente_tambienCreaUnPaciente_201() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        // Un paciente logueado tampoco puede crear medicos (idRol 2)
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idRol": 2, "nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idRol").value(3));
+
+        verify(rS, never()).listId(2);
+    }
+
+    @Test
+    void registrar_dniRepetido_400() throws Exception {
+        when(uS.existsByDni("12345678")).thenReturn(true);
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "12345678",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
+
+    @Test
+    void registrar_correoRepetido_400() throws Exception {
+        when(uS.existsByCorreo("ana@mail.com")).thenReturn(true);
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Ana", "apellidos": "Torres", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "ana@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
+
+    @Test
+    void registrar_sinToken_ignoraLaColegiatura() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677", "colegiatura": "CMP-123",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.colegiatura").doesNotExist());
+    }
+
+    @Test
+    void registrar_sinContrasena_400() throws Exception {
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
 }

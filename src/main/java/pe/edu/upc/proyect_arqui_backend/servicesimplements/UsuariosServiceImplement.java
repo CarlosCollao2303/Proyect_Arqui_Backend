@@ -62,6 +62,11 @@ public class UsuariosServiceImplement implements IUsuariosService {
     }
 
     @Override
+    public boolean existsByDni(String dni) {
+        return uR.existsByDni(dni);
+    }
+
+    @Override
     public List<Usuarios> listByRol(String nombreRol) {
         return uR.findByRol_NombreOrderByApellidosAscNombresAsc(nombreRol);
     }

@@ -29,6 +29,18 @@ darle Run: se crea de nuevo con los datos de prueba.
 | PACIENTE | jperez@saludcerca.test (y los demás pacientes) | 123456 |
 | PACIENTE | danielorellanagutierrez@gmail.com | Admin123 |
 
+## Registro de pacientes
+
+`POST /api/usuarios/Registrar` es público (no necesita token) y es el que usa la
+pantalla "Crear cuenta" del front.
+
+- Sin token, o con el token de un médico o paciente, la cuenta **siempre** se crea con
+  el rol `PACIENTE`, aunque el JSON traiga otro `idRol`. Nadie puede registrarse como
+  administrador ni como médico.
+- Solo un `ADMIN` logueado puede elegir el rol al registrar.
+- Se rechaza (400) un correo o un DNI que ya estén registrados.
+- En el auto-registro se ignora la colegiatura (es solo de médicos).
+
 ## Envío de correos (Resend)
 
 - La API key se lee de la variable `RESEND_API_KEY`. No se sube al repositorio: GitHub

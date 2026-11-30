@@ -15,6 +15,9 @@ public interface IUsuariosRepository extends JpaRepository<Usuarios, Integer> {
 
     boolean existsByCorreoIgnoreCaseAndIdUsuarioNot(String correo, int idUsuario);
 
+    // Para no registrar dos cuentas con el mismo DNI (registro publico de pacientes).
+    boolean existsByDni(String dni);
+
     // Usuarios de un rol (PACIENTE, MEDICO...) ordenados por apellido.
     List<Usuarios> findByRol_NombreOrderByApellidosAscNombresAsc(String nombreRol);
 

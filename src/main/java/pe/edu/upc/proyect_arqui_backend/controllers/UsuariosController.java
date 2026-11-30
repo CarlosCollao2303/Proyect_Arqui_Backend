@@ -135,6 +135,11 @@ public class UsuariosController {
         if (uS.existsByCorreo(correo)) {
             throw new BadRequestException("Ya existe un usuario registrado con el correo: " + correo);
         }
+        // Tampoco se permiten dos cuentas con el mismo DNI.
+        String dni = dto.getDni().trim();
+        if (uS.existsByDni(dni)) {
+            throw new BadRequestException("Ya existe un usuario registrado con el DNI: " + dni);
+        }
         boolean esAdmin = tieneRol(auth, "ADMIN");
 
         Roles rol;
@@ -152,11 +157,12 @@ public class UsuariosController {
         usuario.setEspecialidad(null);
         usuario.setNombres(dto.getNombres());
         usuario.setApellidos(dto.getApellidos());
-        usuario.setDni(dto.getDni());
+        usuario.setDni(dni);
         usuario.setTelefono(dto.getTelefono());
         usuario.setCorreo(correo);
         usuario.setContrasenaHash(passwordEncoder.encode(dto.getContrasenaHash()));
-        usuario.setColegiatura(dto.getColegiatura());
+        // La colegiatura es solo de medicos: en el auto-registro (paciente) se ignora.
+        usuario.setColegiatura(esAdmin ? dto.getColegiatura() : null);
         usuario.setRegionUbicacion(dto.getRegionUbicacion());
         // Un auto-registro queda activo; solo el ADMIN puede crear cuentas desactivadas.
         usuario.setEstado(esAdmin ? dto.isEstado() : true);
