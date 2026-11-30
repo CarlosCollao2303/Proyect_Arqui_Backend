@@ -230,4 +230,19 @@ class UsuariosControllerTest {
 
         verify(uS, never()).insert(any());
     }
+
+    @Test
+    void registrar_correoRepetido_400() throws Exception {
+        when(uS.existsByCorreo("ana@mail.com")).thenReturn(true);
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Ana", "apellidos": "Torres", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "ana@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
 }
