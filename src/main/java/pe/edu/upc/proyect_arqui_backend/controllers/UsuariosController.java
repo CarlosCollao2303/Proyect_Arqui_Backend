@@ -135,6 +135,11 @@ public class UsuariosController {
         if (uS.existsByCorreo(correo)) {
             throw new BadRequestException("Ya existe un usuario registrado con el correo: " + correo);
         }
+        // Tampoco se permiten dos cuentas con el mismo DNI.
+        String dni = dto.getDni().trim();
+        if (uS.existsByDni(dni)) {
+            throw new BadRequestException("Ya existe un usuario registrado con el DNI: " + dni);
+        }
         boolean esAdmin = tieneRol(auth, "ADMIN");
 
         Roles rol;
@@ -152,7 +157,7 @@ public class UsuariosController {
         usuario.setEspecialidad(null);
         usuario.setNombres(dto.getNombres());
         usuario.setApellidos(dto.getApellidos());
-        usuario.setDni(dto.getDni());
+        usuario.setDni(dni);
         usuario.setTelefono(dto.getTelefono());
         usuario.setCorreo(correo);
         usuario.setContrasenaHash(passwordEncoder.encode(dto.getContrasenaHash()));
