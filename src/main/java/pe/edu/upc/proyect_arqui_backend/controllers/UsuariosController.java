@@ -161,7 +161,8 @@ public class UsuariosController {
         usuario.setTelefono(dto.getTelefono());
         usuario.setCorreo(correo);
         usuario.setContrasenaHash(passwordEncoder.encode(dto.getContrasenaHash()));
-        usuario.setColegiatura(dto.getColegiatura());
+        // La colegiatura es solo de medicos: en el auto-registro (paciente) se ignora.
+        usuario.setColegiatura(esAdmin ? dto.getColegiatura() : null);
         usuario.setRegionUbicacion(dto.getRegionUbicacion());
         // Un auto-registro queda activo; solo el ADMIN puede crear cuentas desactivadas.
         usuario.setEstado(esAdmin ? dto.isEstado() : true);
