@@ -197,4 +197,22 @@ class UsuariosControllerTest {
 
         verify(rS, never()).listId(1);
     }
+
+    @Test
+    void registrar_conTokenDePaciente_tambienCreaUnPaciente_201() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        // Un paciente logueado tampoco puede crear medicos (idRol 2)
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idRol": 2, "nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idRol").value(3));
+
+        verify(rS, never()).listId(2);
+    }
 }
