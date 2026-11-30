@@ -215,4 +215,19 @@ class UsuariosControllerTest {
 
         verify(rS, never()).listId(2);
     }
+
+    @Test
+    void registrar_dniRepetido_400() throws Exception {
+        when(uS.existsByDni("12345678")).thenReturn(true);
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "12345678",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
 }
