@@ -180,4 +180,21 @@ class UsuariosControllerTest {
 
         verify(uS).insert(any());
     }
+
+    @Test
+    void registrar_sinToken_aunqueMandeRolAdmin_creaUnPaciente_201() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        // Alguien intenta registrarse como ADMIN (idRol 1) desde el formulario publico
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idRol": 1, "nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idRol").value(3));
+
+        verify(rS, never()).listId(1);
+    }
 }
