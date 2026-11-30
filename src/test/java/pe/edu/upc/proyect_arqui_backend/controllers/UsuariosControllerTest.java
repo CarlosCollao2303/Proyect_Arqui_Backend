@@ -245,4 +245,31 @@ class UsuariosControllerTest {
 
         verify(uS, never()).insert(any());
     }
+
+    @Test
+    void registrar_sinToken_ignoraLaColegiatura() throws Exception {
+        when(rS.listByNombre("PACIENTE")).thenReturn(Optional.of(new Roles(3, "PACIENTE")));
+
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677", "colegiatura": "CMP-123",
+                                 "telefono": "955555555", "correo": "rosa@mail.com", "contrasenaHash": "123456"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.colegiatura").doesNotExist());
+    }
+
+    @Test
+    void registrar_sinContrasena_400() throws Exception {
+        mockMvc.perform(post("/api/usuarios/Registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombres": "Rosa", "apellidos": "Diaz", "dni": "44556677",
+                                 "telefono": "955555555", "correo": "rosa@mail.com"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verify(uS, never()).insert(any());
+    }
 }
