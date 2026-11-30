@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DataJpaTest(properties = "spring.jpa.database=h2")
 class IUsuariosRepositoryTest {
@@ -114,6 +116,20 @@ class IUsuariosRepositoryTest {
 
         assertEquals(2, medicos.size());
         assertEquals("Diaz", medicos.get(0).getApellidos());
+    }
+
+    @Test
+    void existsByDni_dniRegistrado_true() {
+        em.flush();
+
+        assertTrue(uR.existsByDni("33333333"));
+    }
+
+    @Test
+    void existsByDni_dniNuevo_false() {
+        em.flush();
+
+        assertFalse(uR.existsByDni("99999999"));
     }
 
     private void cita(Usuarios paciente, Usuarios medico) {
