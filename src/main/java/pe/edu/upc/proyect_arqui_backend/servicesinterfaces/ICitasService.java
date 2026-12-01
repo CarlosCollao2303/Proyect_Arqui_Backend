@@ -6,6 +6,7 @@ import pe.edu.upc.proyect_arqui_backend.dtos.CitaPacienteDTO;
 import pe.edu.upc.proyect_arqui_backend.entities.Citas;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,4 +28,5 @@ public interface ICitasService {
     public List<Object[]> obtenerEsperaPromedioPorMedico();
     public List<Object[]> contarCitasPorMesYEstado(int anio);
     public List<Integer> listarAniosConCitas();
+    public boolean existeCruceDeHorario(int idMedico, LocalDateTime fechaHora, int idCitaExcluida);
 }

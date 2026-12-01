@@ -21,6 +21,7 @@ import java.util.Optional;
 @Service
 public class NotificacionesServiceImplement implements INotificacionesService {
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm");
     private static final String INDICACION_VIDEOLLAMADA =
             "Ese dia puedes ingresar a la consulta por videollamada desde el siguiente boton, "
                     + "desde tu computadora o tu celular.";
@@ -70,7 +71,9 @@ public class NotificacionesServiceImplement implements INotificacionesService {
         Usuarios medico = cita.getMedico();
         String conMedico = "con " + nombreCompleto(medico)
                 + (medico.getEspecialidad() != null ? " (" + medico.getEspecialidad().getNombre() + ")" : "");
-        String fecha = cita.getFechaHoraProgramada().toLocalDate().format(FORMATO_FECHA);
+        // "24/11/2026 a las 09:30": en una teleconsulta el paciente necesita saber la hora
+        String fecha = cita.getFechaHoraProgramada().format(FORMATO_FECHA)
+                + " a las " + cita.getFechaHoraProgramada().format(FORMATO_HORA);
 
         String asunto;
         String mensaje;

@@ -3,7 +3,7 @@ package pe.edu.upc.proyect_arqui_backend.dtos;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public class CitasDTO {
     private int idCita;
@@ -16,8 +16,9 @@ public class CitasDTO {
     // CitasController lo exige a mano para ADMIN y PACIENTE.
     private Integer idMedico;
 
+    // Fecha y hora de la teleconsulta, sin zona horaria: "2026-12-01T15:30:00" (hora de Peru).
     @NotNull(message = "La fecha y hora programada es obligatoria")
-    private LocalDate fechaHoraProgramada;
+    private LocalDateTime fechaHoraProgramada;
 
     @PositiveOrZero(message = "El tiempo de espera no puede ser negativo")
     private int tiempoEsperaMinutos;
@@ -48,11 +49,11 @@ public class CitasDTO {
         this.idMedico = idMedico;
     }
 
-    public LocalDate getFechaHoraProgramada() {
+    public LocalDateTime getFechaHoraProgramada() {
         return fechaHoraProgramada;
     }
 
-    public void setFechaHoraProgramada(LocalDate fechaHoraProgramada) {
+    public void setFechaHoraProgramada(LocalDateTime fechaHoraProgramada) {
         this.fechaHoraProgramada = fechaHoraProgramada;
     }
 

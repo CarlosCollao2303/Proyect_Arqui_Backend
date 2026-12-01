@@ -103,6 +103,17 @@ class NotificacionesServiceImplementTest {
     }
 
     @Test
+    void armarMensajeCita_incluyeLaHoraDeLaTeleconsulta() {
+        Citas cita = cita("PENDIENTE", 0);
+        cita.setFechaHoraProgramada(LocalDateTime.of(2026, 11, 24, 15, 30));
+
+        MensajeCitaDTO mensaje = service.armarMensajeCita(cita, null);
+
+        assertTrue(mensaje.asunto().contains("24/11/2026 a las 15:30"));
+        assertTrue(mensaje.mensaje().contains("24/11/2026 a las 15:30"));
+    }
+
+    @Test
     void armarMensajeCita_atendida_incluyeElTiempoDeEspera() {
         MensajeCitaDTO mensaje = service.armarMensajeCita(cita("ATENDIDA", 15), null);
 

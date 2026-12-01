@@ -171,4 +171,17 @@ public interface ICitasRepository extends JpaRepository<Citas, Integer> {
             " FROM citas c " +
             " ORDER BY anio DESC", nativeQuery = true)
     List<Integer> listarAniosConCitas();
+
+    // Hay cruce si el medico ya tiene otra cita no cancelada que empieza dentro de la
+    // ventana (desde, hasta). idCitaExcluida es la cita que se esta editando (0 si es nueva).
+    @Query("SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END FROM Citas c " +
+            "WHERE c.medico.idUsuario = :idMedico " +
+            "AND c.estado <> 'CANCELADA' " +
+            "AND c.idCita <> :idCitaExcluida " +
+            "AND c.fechaHoraProgramada > :desde " +
+            "AND c.fechaHoraProgramada < :hasta")
+    boolean existeCruceDeHorario(@Param("idMedico") int idMedico,
+                                 @Param("desde") LocalDateTime desde,
+                                 @Param("hasta") LocalDateTime hasta,
+                                 @Param("idCitaExcluida") int idCitaExcluida);
 }
