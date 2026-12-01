@@ -156,4 +156,13 @@ public class CitasServiceImplement implements ICitasService {
     public List<Integer> listarAniosConCitas() {
         return cR.listarAniosConCitas();
     }
+
+    // Otra cita del medico que empiece a menos de 30 minutos (antes o despues) se cruza
+    @Override
+    public boolean existeCruceDeHorario(int idMedico, LocalDateTime fechaHora, int idCitaExcluida) {
+        return cR.existeCruceDeHorario(idMedico,
+                fechaHora.minusMinutes(Citas.DURACION_MINUTOS),
+                fechaHora.plusMinutes(Citas.DURACION_MINUTOS),
+                idCitaExcluida);
+    }
 }

@@ -340,6 +340,65 @@ class ICitasRepositoryTest {
         assertEquals(total, ((Number) fila[4]).longValue());
     }
 
+    // ---- Cruce de horario (cada teleconsulta dura 30 minutos) ----
+
+    private Usuarios medicoConCitaALas10(String estado) {
+        Usuarios medico = em.persist(usuario(rolMedico, null, "Luis", "Rojas", "luis@clinica.pe"));
+        em.persist(new Citas(0, paciente, medico, LocalDateTime.of(2026, 12, 10, 10, 0), 0, estado));
+        em.flush();
+        return medico;
+    }
+
+    private boolean cruce(Usuarios medico, LocalDateTime fechaHora, int idCitaExcluida) {
+        return cR.existeCruceDeHorario(medico.getIdUsuario(),
+                fechaHora.minusMinutes(Citas.DURACION_MINUTOS),
+                fechaHora.plusMinutes(Citas.DURACION_MINUTOS),
+                idCitaExcluida);
+    }
+
+    @Test
+    void existeCruceDeHorario_mismaHoraYAMenosDe30Minutos() {
+        Usuarios medico = medicoConCitaALas10("PENDIENTE");
+
+        assertTrue(cruce(medico, LocalDateTime.of(2026, 12, 10, 10, 0), 0));
+        assertTrue(cruce(medico, LocalDateTime.of(2026, 12, 10, 10, 15), 0));
+        assertTrue(cruce(medico, LocalDateTime.of(2026, 12, 10, 9, 45), 0));
+    }
+
+    @Test
+    void existeCruceDeHorario_a30MinutosOMasNoSeCruza() {
+        Usuarios medico = medicoConCitaALas10("PENDIENTE");
+
+        assertFalse(cruce(medico, LocalDateTime.of(2026, 12, 10, 10, 30), 0));
+        assertFalse(cruce(medico, LocalDateTime.of(2026, 12, 10, 9, 30), 0));
+        assertFalse(cruce(medico, LocalDateTime.of(2026, 12, 11, 10, 0), 0));
+    }
+
+    @Test
+    void existeCruceDeHorario_unaCitaCanceladaLiberaElHorario() {
+        Usuarios medico = medicoConCitaALas10("CANCELADA");
+
+        assertFalse(cruce(medico, LocalDateTime.of(2026, 12, 10, 10, 0), 0));
+    }
+
+    @Test
+    void existeCruceDeHorario_otroMedicoNoSeCruza() {
+        medicoConCitaALas10("PENDIENTE");
+        Usuarios otroMedico = em.persist(usuario(rolMedico, null, "Eva", "Diaz", "eva@clinica.pe"));
+        em.flush();
+
+        assertFalse(cruce(otroMedico, LocalDateTime.of(2026, 12, 10, 10, 0), 0));
+    }
+
+    @Test
+    void existeCruceDeHorario_laCitaQueSeEditaNoSeCruzaConsigoMisma() {
+        Usuarios medico = em.persist(usuario(rolMedico, null, "Luis", "Rojas", "luis@clinica.pe"));
+        Citas cita = em.persist(new Citas(0, paciente, medico, LocalDateTime.of(2026, 12, 10, 10, 0), 0, "PENDIENTE"));
+        em.flush();
+
+        assertFalse(cruce(medico, LocalDateTime.of(2026, 12, 10, 10, 15), cita.getIdCita()));
+    }
+
     private Usuarios usuario(Roles rol, Especialidades especialidad, String nombres,
                              String apellidos, String correo) {
         return new Usuarios(0, rol, especialidad, nombres, apellidos, "12345678",

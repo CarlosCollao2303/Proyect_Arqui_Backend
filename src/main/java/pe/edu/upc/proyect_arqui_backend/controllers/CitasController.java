@@ -40,6 +40,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -59,6 +62,15 @@ public class CitasController {
     // Servidor de Jitsi Meet donde se crean las salas (por defecto el publico).
     @Value("${jitsi.dominio:meet.jit.si}")
     private String dominioJitsi;
+
+    // Las citas se guardan en hora de Peru. Render corre en UTC (5 horas adelante),
+    // asi que "ahora" se calcula en esta zona para no rechazar citas de hoy por error.
+    private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+
+    // Horario de atencion de las teleconsultas (hora de Peru). Cada cita dura 30 minutos,
+    // asi que la ultima empieza a las 17:30.
+    private static final LocalTime HORA_APERTURA = LocalTime.of(8, 0);
+    private static final LocalTime ULTIMA_HORA = LocalTime.of(17, 30);
 
     public CitasController(ICitasService cS, IUsuariosService uS, INotificacionesService nS) {
         this.cS = cS;
@@ -274,9 +286,11 @@ public class CitasController {
     public ResponseEntity<CitasDTO> registrar(@Valid @RequestBody CitasDTO dto, Authentication auth) {
         // Solo al registrar: al actualizar, una cita que ya paso si puede tener fecha
         // anterior (por ejemplo, para marcarla ATENDIDA).
-        if (dto.getFechaHoraProgramada().isBefore(LocalDate.now())) {
+        if (dto.getFechaHoraProgramada().isBefore(LocalDateTime.now(ZONA_PERU))) {
             throw new BadRequestException("No se puede registrar una cita en una fecha y hora pasada");
         }
+        LocalDateTime fechaHora = sinSegundos(dto.getFechaHoraProgramada());
+        validarHorarioDeAtencion(fechaHora);
 
         boolean esPaciente = auth != null && !tieneRol(auth, "ADMIN") && !tieneRol(auth, "MEDICO");
 
@@ -290,14 +304,19 @@ public class CitasController {
                 ? usuarioLogueado(auth)
                 : obtenerMedico(dto.getIdMedico());
 
+        String estado = esPaciente || dto.getEstado() == null
+                ? Citas.ESTADO_PENDIENTE
+                : validarEstado(dto.getEstado());
+        if (Citas.ESTADO_PENDIENTE.equals(estado)) {
+            validarSinCruce(medico, fechaHora, 0);
+        }
+
         Citas cita = new Citas();
         cita.setPaciente(paciente);
         cita.setMedico(medico);
-        cita.setFechaHoraProgramada(dto.getFechaHoraProgramada().atStartOfDay());
+        cita.setFechaHoraProgramada(fechaHora);
         cita.setTiempoEsperaMinutos(esPaciente ? 0 : dto.getTiempoEsperaMinutos());
-        cita.setEstado(esPaciente || dto.getEstado() == null
-                ? Citas.ESTADO_PENDIENTE
-                : validarEstado(dto.getEstado()));
+        cita.setEstado(estado);
         cita.setSalaVideollamada(generarSalaVideollamada());
 
         cS.insert(cita);
@@ -336,13 +355,28 @@ public class CitasController {
         Citas cita = existente.get();
         // Como estaba antes del cambio, para saber si hay que avisarle al paciente.
         String estadoAnterior = cita.getEstado();
-        LocalDate fechaAnterior = cita.getFechaHoraProgramada().toLocalDate();
+        LocalDateTime fechaAnterior = cita.getFechaHoraProgramada();
+        int idMedicoAnterior = cita.getMedico().getIdUsuario();
+
+        LocalDateTime fechaHora = sinSegundos(dto.getFechaHoraProgramada());
+        String estado = validarEstado(dto.getEstado());
+        boolean cambioDeHorario = !fechaHora.equals(fechaAnterior);
+        // Solo se valida lo que cambia: asi se puede seguir editando (por ejemplo, marcar
+        // ATENDIDA) una cita antigua registrada fuera de horario.
+        if (cambioDeHorario) {
+            validarHorarioDeAtencion(fechaHora);
+        }
+        if (Citas.ESTADO_PENDIENTE.equals(estado) && (cambioDeHorario
+                || medico.getIdUsuario() != idMedicoAnterior
+                || !Citas.ESTADO_PENDIENTE.equals(estadoAnterior))) {
+            validarSinCruce(medico, fechaHora, cita.getIdCita());
+        }
 
         cita.setPaciente(paciente);
         cita.setMedico(medico);
-        cita.setFechaHoraProgramada(dto.getFechaHoraProgramada().atStartOfDay());
+        cita.setFechaHoraProgramada(fechaHora);
         cita.setTiempoEsperaMinutos(dto.getTiempoEsperaMinutos());
-        cita.setEstado(validarEstado(dto.getEstado()));
+        cita.setEstado(estado);
 
         cS.update(cita);
         notificarCambios(cita, estadoAnterior, fechaAnterior);
@@ -419,6 +453,27 @@ public class CitasController {
     }
 
     // Sala unica de Jitsi Meet: el UUID evita que se pueda adivinar la de otra cita.
+    private void validarHorarioDeAtencion(LocalDateTime fechaHora) {
+        LocalTime hora = fechaHora.toLocalTime();
+        if (hora.isBefore(HORA_APERTURA) || hora.isAfter(ULTIMA_HORA)) {
+            throw new BadRequestException(
+                    "Las teleconsultas se atienden de 08:00 a 18:00: elige una hora entre las 08:00 y las 17:30");
+        }
+    }
+
+    // Un medico no puede tener dos citas que se crucen (cada una dura 30 minutos)
+    private void validarSinCruce(Usuarios medico, LocalDateTime fechaHora, int idCitaExcluida) {
+        if (cS.existeCruceDeHorario(medico.getIdUsuario(), fechaHora, idCitaExcluida)) {
+            throw new BadRequestException(
+                    "El medico ya tiene una cita cerca de esa hora (cada teleconsulta dura 30 minutos). Elige otro horario");
+        }
+    }
+
+    // La cita se agenda por hora y minuto: los segundos no aportan y ensucian la comparacion.
+    private static LocalDateTime sinSegundos(LocalDateTime fechaHora) {
+        return fechaHora.withSecond(0).withNano(0);
+    }
+
     private String generarSalaVideollamada() {
         return "SaludCerca-" + UUID.randomUUID().toString().replace("-", "");
     }
@@ -432,8 +487,8 @@ public class CitasController {
     }
 
     // Avisa solo, sin que nadie escriba el mensaje, cuando la cita cambia: se atendio,
-    // se cancelo, volvio a estar pendiente o (si sigue pendiente) se movio de fecha.
-    private void notificarCambios(Citas cita, String estadoAnterior, LocalDate fechaAnterior) {
+    // se cancelo, volvio a estar pendiente o (si sigue pendiente) se movio de fecha u hora.
+    private void notificarCambios(Citas cita, String estadoAnterior, LocalDateTime fechaAnterior) {
         String tipo = null;
 
         if (!cita.getEstado().equals(estadoAnterior)) {
@@ -443,7 +498,7 @@ public class CitasController {
                 default -> Notificaciones.TIPO_RECORDATORIO;
             };
         } else if (Citas.ESTADO_PENDIENTE.equals(cita.getEstado())
-                && !cita.getFechaHoraProgramada().toLocalDate().equals(fechaAnterior)) {
+                && !cita.getFechaHoraProgramada().equals(fechaAnterior)) {
             tipo = Notificaciones.TIPO_CITA_REPROGRAMADA;
         }
 
@@ -479,6 +534,7 @@ public class CitasController {
                 cita.getPaciente().getNombres() + " " + cita.getPaciente().getApellidos(),
                 cita.getMedico().getNombres() + " " + cita.getMedico().getApellidos(),
                 cita.getFechaHoraProgramada().toLocalDate(),
+                cita.getFechaHoraProgramada().toLocalTime(),
                 cita.getEstado(),
                 generarQr(enlace)
         );
@@ -544,7 +600,7 @@ public class CitasController {
         dto.setIdCita(cita.getIdCita());
         dto.setIdPaciente(cita.getPaciente().getIdUsuario());
         dto.setIdMedico(cita.getMedico().getIdUsuario());
-        dto.setFechaHoraProgramada(cita.getFechaHoraProgramada().toLocalDate());
+        dto.setFechaHoraProgramada(cita.getFechaHoraProgramada());
         dto.setTiempoEsperaMinutos(cita.getTiempoEsperaMinutos());
         dto.setEstado(cita.getEstado());
         return dto;

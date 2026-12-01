@@ -10,6 +10,8 @@ import java.util.List;
 public class Citas {
     public static final String ESTADO_PENDIENTE = "PENDIENTE";
     public static final List<String> ESTADOS = List.of(ESTADO_PENDIENTE, "ATENDIDA", "CANCELADA");
+    // Cada teleconsulta dura 30 minutos: dos citas del mismo medico no pueden estar mas cerca
+    public static final int DURACION_MINUTOS = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

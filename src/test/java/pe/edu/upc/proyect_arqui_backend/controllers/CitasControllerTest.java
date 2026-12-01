@@ -28,6 +28,7 @@ import pe.edu.upc.proyect_arqui_backend.servicesinterfaces.IUsuariosService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -268,6 +271,11 @@ class CitasControllerTest {
     private final Usuarios luis = new Usuarios(2, new Roles(2, "MEDICO"), null, "Luis", "Rojas", "87654321",
             "988888888", "luis@clinica.pe", "hash", null, null, true);
 
+    // Una semana despues, a una hora fija dentro del horario de atencion (08:00 a 17:30)
+    private static LocalDateTime proximaSemanaALas(int hora, int minuto) {
+        return LocalDate.now().plusDays(7).atTime(hora, minuto);
+    }
+
     private static String cita(LocalDateTime fechaHora) {
         return """
                 {"idMedico": 2, "fechaHoraProgramada": "%s"}
@@ -279,7 +287,7 @@ class CitasControllerTest {
         return """
                 {"idPaciente": %d, "idMedico": 2, "fechaHoraProgramada": "%s",
                  "tiempoEsperaMinutos": %d}
-                """.formatted(idPaciente, LocalDateTime.now().plusDays(7).withNano(0), tiempoEsperaMinutos);
+                """.formatted(idPaciente, proximaSemanaALas(10, 0), tiempoEsperaMinutos);
     }
 
     @Test
@@ -300,12 +308,101 @@ class CitasControllerTest {
 
         mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cita(LocalDateTime.now().plusDays(7))))
+                        .content(cita(proximaSemanaALas(10, 0))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idPaciente").value(1))
                 .andExpect(jsonPath("$.estado").value("PENDIENTE"));
 
         verify(cS).insert(any());
+    }
+
+    // ---- La cita guarda fecha Y hora (teleconsulta) ----
+
+    @Test
+    void paciente_registraCita_guardaLaHoraElegida() throws Exception {
+        when(uS.listByCorreo("ana@mail.com")).thenReturn(Optional.of(ana));
+        when(uS.listId(2)).thenReturn(Optional.of(luis));
+        LocalDateTime fechaHora = LocalDateTime.now().plusDays(7).withHour(15).withMinute(30).withSecond(0).withNano(0);
+
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idMedico": 2, "fechaHoraProgramada": "%sT15:30:00"}
+                                """.formatted(fechaHora.toLocalDate())))
+                .andExpect(status().isCreated())
+                // el front toma la hora con substring(11, 16)
+                .andExpect(jsonPath("$.fechaHoraProgramada").value(startsWith(fechaHora.toLocalDate() + "T15:30")));
+
+        ArgumentCaptor<Citas> guardada = ArgumentCaptor.forClass(Citas.class);
+        verify(cS).insert(guardada.capture());
+        assertEquals(fechaHora, guardada.getValue().getFechaHoraProgramada());
+    }
+
+    @Test
+    void paciente_registraCitaHoyEnUnaHoraQueYaPaso_400() throws Exception {
+        LocalDateTime haceUnaHora = LocalDateTime.now(ZoneId.of("America/Lima")).minusHours(1);
+
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cita(haceUnaHora)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("No se puede registrar una cita en una fecha y hora pasada"));
+
+        verify(cS, never()).insert(any());
+    }
+
+    // ---- Horario de atencion y cruces (el paciente agenda solo) ----
+
+    @Test
+    void paciente_registraCitaAntesDeLas8_400() throws Exception {
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cita(proximaSemanaALas(7, 30))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "Las teleconsultas se atienden de 08:00 a 18:00: elige una hora entre las 08:00 y las 17:30"));
+
+        verify(cS, never()).insert(any());
+    }
+
+    @Test
+    void paciente_registraCitaALas18_400() throws Exception {
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cita(proximaSemanaALas(18, 0))))
+                .andExpect(status().isBadRequest());
+
+        verify(cS, never()).insert(any());
+    }
+
+    @Test
+    void paciente_registraCitaALas1730_ultimaHoraDelDia_201() throws Exception {
+        when(uS.listByCorreo("ana@mail.com")).thenReturn(Optional.of(ana));
+        when(uS.listId(2)).thenReturn(Optional.of(luis));
+
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cita(proximaSemanaALas(17, 30))))
+                .andExpect(status().isCreated());
+
+        verify(cS).insert(any());
+    }
+
+    @Test
+    void paciente_registraCitaQueSeCruzaConOtraDelMedico_400() throws Exception {
+        when(uS.listByCorreo("ana@mail.com")).thenReturn(Optional.of(ana));
+        when(uS.listId(2)).thenReturn(Optional.of(luis));
+        LocalDateTime fechaHora = proximaSemanaALas(10, 0);
+        when(cS.existeCruceDeHorario(2, fechaHora, 0)).thenReturn(true);
+
+        mockMvc.perform(post("/api/citas/Registrar").with(token("ana@mail.com", "PACIENTE"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cita(fechaHora)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "El medico ya tiene una cita cerca de esa hora (cada teleconsulta dura 30 minutos). Elige otro horario"));
+
+        verify(cS, never()).insert(any());
     }
 
     @Test
@@ -414,7 +511,8 @@ class CitasControllerTest {
                 .andExpect(jsonPath("$.enlace").value("https://meet.jit.si/SaludCerca-abc123"))
                 .andExpect(jsonPath("$.paciente").value("Ana Torres"))
                 .andExpect(jsonPath("$.medico").value("Luis Rojas"))
-                .andExpect(jsonPath("$.fecha").value("2026-12-01"));
+                .andExpect(jsonPath("$.fecha").value("2026-12-01"))
+                .andExpect(jsonPath("$.hora").exists());
 
         verify(cS, never()).update(any());
     }
@@ -696,7 +794,7 @@ class CitasControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"idPaciente": 1, "idMedico": 99, "fechaHoraProgramada": "%s"}
-                                """.formatted(LocalDate.now().plusDays(7))))
+                                """.formatted(proximaSemanaALas(10, 0))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idMedico").value(2));
 
@@ -711,7 +809,7 @@ class CitasControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"idPaciente": 1, "fechaHoraProgramada": "%s"}
-                                """.formatted(LocalDate.now().plusDays(7))))
+                                """.formatted(proximaSemanaALas(10, 0))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("El id del medico es obligatorio"));
 
@@ -720,7 +818,7 @@ class CitasControllerTest {
 
     // ---- Aviso automatico al paciente cuando la cita cambia ----
 
-    private static String citaActualizada(String estado, LocalDate fecha, int idMedico) {
+    private static String citaActualizada(String estado, LocalDateTime fecha, int idMedico) {
         return """
                 {"idCita": 1, "idPaciente": 1, "idMedico": %d, "fechaHoraProgramada": "%s",
                  "tiempoEsperaMinutos": 10, "estado": "%s"}
@@ -739,7 +837,7 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("CANCELADA", LocalDate.of(2026, 12, 1), 2)))
+                        .content(citaActualizada("CANCELADA", LocalDateTime.of(2026, 12, 1, 0, 0), 2)))
                 .andExpect(status().isOk());
 
         verify(nS).notificarCita(any(Citas.class), eq("CITA_CANCELADA"),
@@ -752,7 +850,7 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("ATENDIDA", LocalDate.of(2026, 12, 1), 2)))
+                        .content(citaActualizada("ATENDIDA", LocalDateTime.of(2026, 12, 1, 0, 0), 2)))
                 .andExpect(status().isOk());
 
         verify(nS).notificarCita(any(Citas.class), eq("CITA_ATENDIDA"), anyString());
@@ -764,10 +862,61 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("PENDIENTE", LocalDate.of(2026, 12, 5), 2)))
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 5, 10, 0), 2)))
                 .andExpect(status().isOk());
 
         verify(nS).notificarCita(any(Citas.class), eq("CITA_REPROGRAMADA"), anyString());
+    }
+
+    @Test
+    void actualizar_pendienteMismoDiaOtraHora_avisaQueSeReprogramo() throws Exception {
+        prepararActualizacion();
+
+        mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 1, 15, 30), 2)))
+                .andExpect(status().isOk());
+
+        verify(nS).notificarCita(any(Citas.class), eq("CITA_REPROGRAMADA"), anyString());
+    }
+
+    @Test
+    void actualizar_reprogramarFueraDeHorario_400() throws Exception {
+        prepararActualizacion();
+
+        mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 5, 20, 0), 2)))
+                .andExpect(status().isBadRequest());
+
+        verify(cS, never()).update(any());
+    }
+
+    @Test
+    void actualizar_reprogramarAUnaHoraQueSeCruza_400() throws Exception {
+        prepararActualizacion();
+        when(cS.existeCruceDeHorario(2, LocalDateTime.of(2026, 12, 5, 10, 0), 1)).thenReturn(true);
+
+        mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 5, 10, 0), 2)))
+                .andExpect(status().isBadRequest());
+
+        verify(cS, never()).update(any());
+    }
+
+    @Test
+    void actualizar_marcarAtendidaUnaCitaAntiguaFueraDeHorario_noValidaHorarioNiCruce() throws Exception {
+        // La cita de prueba esta a las 00:00 (fuera de horario): igual se puede marcar ATENDIDA
+        prepararActualizacion();
+
+        mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(citaActualizada("ATENDIDA", LocalDateTime.of(2026, 12, 1, 0, 0), 2)))
+                .andExpect(status().isOk());
+
+        verify(cS, never()).existeCruceDeHorario(anyInt(), any(), anyInt());
+        verify(cS).update(any());
     }
 
     @Test
@@ -776,7 +925,7 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("PENDIENTE", LocalDate.of(2026, 12, 1), 2)))
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 1, 0, 0), 2)))
                 .andExpect(status().isOk());
 
         verify(nS, never()).notificarCita(any(), any(), any());
@@ -790,7 +939,7 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("admin@clinica.pe", "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("CANCELADA", LocalDate.of(2026, 12, 1), 2)))
+                        .content(citaActualizada("CANCELADA", LocalDateTime.of(2026, 12, 1, 0, 0), 2)))
                 .andExpect(status().isOk());
 
         verify(cS).update(any());
@@ -802,7 +951,7 @@ class CitasControllerTest {
 
         mockMvc.perform(put("/api/citas/Actualizar").with(token("luis@clinica.pe", "MEDICO"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(citaActualizada("PENDIENTE", LocalDate.of(2026, 12, 1), 99)))
+                        .content(citaActualizada("PENDIENTE", LocalDateTime.of(2026, 12, 1, 0, 0), 99)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idMedico").value(2));
 
